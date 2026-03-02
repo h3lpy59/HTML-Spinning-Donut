@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Spinning Donut (ASCII)</title>
+  <style>
+    html,body{height:100%;margin:0;background:#000;color:#0f0;font-family:monospace;display:flex;align-items:center;justify-content:center}
+    pre{font-family:monospace; font-size:10px; line-height:9px; margin:0; white-space:pre;}
+    .wrap{max-width:100%;overflow:auto;padding:12px}
+    .controls{position:fixed;right:12px;top:12px;color:#0f0;font-size:13px}
+    button{background:#111;color:#0f0;border:1px solid #0f0;padding:6px 8px;margin-left:6px}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <pre id="donut"></pre>
+  </div>
+  <div class="controls">
+    <label>Speed:</label>
+    <button id="faster">+</button>
+    <button id="slower">-</button>
+  </div>
+
+  <script>
+  // Spinning donut ASCII in JavaScript
+  // Adapted from the classic "donut.c" algorithm and ported to browser JS
+
+  const pre = document.getElementById('donut');
+  const chars = ".,-~:;=!*#$@"; // brightness chars
+  const W = 80; // width (characters)
+  const H = 40; // height (lines)
+
+  let A = 0; // rotation around X
+  let B = 0; // rotation around Z
+  let speed = 50; // ms per frame
+  let timer = null;
+
+  function renderFrame(){
+    // buffers
+    const output = new Array(W * H).fill(' ');
+    const zbuf = new Array(W * H).fill(0);
+
+    // precompute sines and cosines for A and B
+    const sinA = Math.sin(A), cosA = Math.cos(A);
+    const sinB = Math.sin(B), cosB = Math.cos(B);
+
+    for (let theta = 0; theta < Math.PI * 2; theta += 0.07) { // around the circle
+      for (let phi = 0; phi < Math.PI * 2; phi += 0.02) { // around the tube
+        const sinTheta = Math.sin(theta), cosTheta = Math.cos(theta);
+        const sinPhi = Math.sin(phi), cosPhi = Math.cos(phi);
+
+        // Donut geometry parameters
+        const R1 = 1;         // radius of tube
+        const R2 = 2;         // radius from center of hole to center of tube
+        const K2 = 5;         // distance between viewer and donut
+
+        // 3D coordinates before rotation
+        const circlex = R2 + R1 * cosTheta; // distance from z-axis
+        const circley = R1 * sinTheta;
+
+        // final 3D coordinates after rotations
+        const x = circlex * (cosB * cosPhi + sinA * sinB * sinPhi) - circley * cosA * sinB;
+        const y = circlex * (sinB * cosPhi - sinA * cosB * sinPhi) + circley * cosA * cosB;
+        const z = cosA * circlex * sinPhi + circley * sinA + K2; // translated forward so z>0
+
+        // 1/z for perspective
+        const invZ = 1 / z;
+
+        // 2D projected coordinates on screen
+        const xp = Math.floor(W / 2 + 30 * invZ * x);
+        const yp = Math.floor(H / 2 - 15 * invZ * y);
+
+        // luminance (simple dot product of normal and light direction)
+        const nx = cosPhi * cosTheta;
+        const ny = cosPhi * sinTheta;
+        const nz = sinPhi;
+        // light direction (normalized approximately)
+        const lx = 0.0, ly = 1.0, lz = -1.0;
+        const lum = nx * lx + ny * ly + nz * lz;
+        const lumIndex = Math.floor((lum + 1) / 2 * (chars.length - 1));
+
+        if (xp >= 0 && xp < W && yp >= 0 && yp < H) {
+          const idx = xp + yp * W;
+          if (invZ > zbuf[idx]) {
+            zbuf[idx] = invZ;
+            const ch = chars[Math.max(0, Math.min(chars.length - 1, lumIndex))] || '.';
+            output[idx] = ch;
+          }
+        }
+      }
+    }
+
+    // join output into lines
+    let s = '';
+    for (let i = 0; i < H; i++) {
+      s += output.slice(i * W, (i + 1) * W).join('') + '\n';
+    }
+    pre.textContent = s;
+
+    // update rotation
+    A += 0.07;
+    B += 0.03;
+  }
+
+  function start() {
+    if (timer) clearInterval(timer);
+    timer = setInterval(renderFrame, speed);
+  }
+
+  document.getElementById('faster').addEventListener('click', () => {
+    speed = Math.max(10, speed - 10);
+    start();
+  });
+  document.getElementById('slower').addEventListener('click', () => {
+    speed = Math.min(200, speed + 10);
+    start();
+  });
+
+  // start rendering
+  renderFrame();
+  start();
+  </script>
+</body>
+</html>
